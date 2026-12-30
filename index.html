@@ -2681,6 +2681,7 @@
       }
 
       function render() {
+        ctx.setTransform(canvasScaleX, 0, 0, canvasScaleY, 0, 0);
         ctx.clearRect(0, 0, TABLE_W, TABLE_H);
         drawTable();
 
@@ -2708,8 +2709,11 @@
       }
 
       // ============================================================
-      // 14. 반응형 캔버스 리사이즈 (ResizeObserver로 절대 안 깨지게)
+      // 14. 반응형 캔버스 리사이즈 (실제 출력 크기 × DPR 기반 고해상도 렌더링)
       // ============================================================
+      let canvasScaleX = 1;
+      let canvasScaleY = 1;
+
       function resizeCanvas() {
         const rect = canvasContainer.getBoundingClientRect();
         const availW = Math.max(240, rect.width - 4);
@@ -2723,12 +2727,27 @@
           displayW = displayH * aspect;
         }
 
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.style.width = `${Math.floor(displayW)}px`;
-        canvas.style.height = `${Math.floor(displayH)}px`;
-        canvas.width = Math.floor(TABLE_W * dpr);
-        canvas.height = Math.floor(TABLE_H * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const cssW = Math.floor(displayW);
+        const cssH = Math.floor(displayH);
+        // 기본 DPR을 반영하되, 1x 대형 모니터에서도 선명하도록 최소 2배 슈퍼샘플링 적용 (최대 3840px 제한)
+        const baseDpr = Math.max(window.devicePixelRatio || 1, 2);
+        const maxDpr = Math.min(baseDpr, 3, 3840 / Math.max(1, cssW));
+
+        const pixelW = Math.max(TABLE_W, Math.round(cssW * maxDpr));
+        const pixelH = Math.max(TABLE_H, Math.round(cssH * maxDpr));
+
+        canvas.style.width = `${cssW}px`;
+        canvas.style.height = `${cssH}px`;
+        if (canvas.width !== pixelW || canvas.height !== pixelH) {
+          canvas.width = pixelW;
+          canvas.height = pixelH;
+        }
+
+        canvasScaleX = pixelW / TABLE_W;
+        canvasScaleY = pixelH / TABLE_H;
+        ctx.setTransform(canvasScaleX, 0, 0, canvasScaleY, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
       }
 
       function clientToWorld(clientX, clientY) {
